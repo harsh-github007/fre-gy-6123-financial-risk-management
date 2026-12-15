@@ -22,6 +22,18 @@ python3 assignments/07-coreweave/coreweave.py
 
 The script runs offline with Python 3.8+ and prints scenario valuations, debt-service coverage, funding gaps, creditor recoveries, and expected-loss calculations.
 
+## Verify a scenario
+
+Run the checks from the repository directory. Use Python 3.8 or later.
+
+```sh
+python3 -B -m unittest -v test_risk
+```
+
+The tests check forward cash flows, put–call parity, share dilution and creditor recoveries. They also substitute each break-even default rate into the loss equation.
+
+Use the same assumptions for the operating model and the credit check. Options and warrants add shares only above their exercise prices. The break-even solver stops if the interval has no sign change or endpoint solution. A sign change alone cannot establish a unique solution.
+
 ## Scope
 
 This portfolio contains assignment summaries and standalone Python calculations for derivatives, credit instruments, and CoreWeave. No open-source license has been selected.

@@ -122,7 +122,11 @@ DOWN = dict(hc=.80, d=9, q3f=.7, ns=0, rr=.3, rp=.45, m=.48, k=3.7, iR=.11, g=.0
 def diluted_shares(C):
     """Class A and B plus RSUs, plus options and warrants by the treasury-stock method."""
     P = C['price']
-    return C['basic'] + C['rsu'] + C['opt'] * (1 - C['optK'] / P) + C['war'] * (1 - C['warK'] / P)
+    if not math.isfinite(P) or P <= 0:
+        raise ValueError("The share price must be positive and finite.")
+    # A tranche contributes no incremental shares below its exercise price.
+    return (C['basic'] + C['rsu'] + C['opt'] * max(0, 1 - C['optK'] / P)
+            + C['war'] * max(0, 1 - C['warK'] / P))
 
 
 def run(p, C=COMMON):
@@ -277,18 +281,38 @@ def method3(o, mult, C=COMMON):
 
 def market_multiple(C=COMMON):
     """Market enterprise value at the cutoff divided by base 2027E EBITDA."""
-    b = run(BASE)
+    b = run(BASE, C)
     return (b['E'] + C['D'] - C['cash']) / b['rows'][0]['ebitda']
 
 
 def bisect(f, lo, hi, n=70):
     """Root of f on [lo, hi]. f must change sign on the interval."""
-    flo = f(lo)
+    if not (math.isfinite(lo) and math.isfinite(hi) and lo < hi) or n < 1:
+        raise ValueError("Use a finite, increasing interval and at least one iteration.")
+
+    def value(x):
+        y = f(x)
+        if not math.isfinite(y):
+            raise ValueError("Non-finite result in break-even calculation.")
+        return y
+
+    flo, fhi = value(lo), value(hi)
+    if flo == 0:
+        return lo
+    if fhi == 0:
+        return hi
+    if (flo > 0) == (fhi > 0):
+        raise ValueError("The interval does not bracket a break-even point.")
     for _ in range(n):
-        mid = (lo + hi) / 2; fm = f(mid)
-        if (fm > 0) == (flo > 0): lo, flo = mid, fm
-        else: hi = mid
-    return (lo + hi) / 2
+        mid = lo / 2 + hi / 2
+        fm = value(mid)
+        if fm == 0:
+            return mid
+        if (fm > 0) == (flo > 0):
+            lo, flo = mid, fm
+        else:
+            hi = mid
+    return lo / 2 + hi / 2
 
 
 C = COMMON
@@ -343,7 +367,8 @@ def el_gap(h, C=COMMON, K=CREDIT, disc=False):
 def credit_check(C=COMMON, K=CREDIT):
     """Year-by-year expected loss for DDTL 2.1 per USD 1 funded, written separately from the workbook."""
     h = -math.log(1 - K['pd5_bp']) / 5; hm = -math.log(1 - K['pd5_bm']) / 5
-    rIV = run(BASE)['recIV']; rUb = run(BASE)['recU']; rUd = run(DOWN)['recU']
+    base = run(BASE, C)
+    rIV = base['recIV']; rUb = base['recU']; rUd = run(DOWN, C)['recU']
     eby = elh = elm = inc = pvi = pve = 0.0
     for t in range(1, 6):
         b = 1 - C['amr'] * (t - 1); s0 = math.exp(-h * (t - 1)); s1 = math.exp(-h * t); q = s0 - s1
